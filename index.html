@@ -1,0 +1,430 @@
+<!--
+college_management_app.html
+A single-file, client-side College Management demo app.
+Features:
+ - Manage Students (Add / Edit / Delete)
+ - Manage Courses (Add / Edit / Delete)
+ - Enroll students into courses
+ - View student/course lists and simple reports
+ - Data persists in browser localStorage
+ - Import / Export JSON backup
+
+How to use:
+ 1. Save this file as `index.html`.
+ 2. Open locally in a browser or upload to GitHub Pages (username.github.io) to host.
+ 3. All data is stored in browser (localStorage). Use Export/Import to move data between devices.
+
+Notes & Limitations:
+ - This is a frontend-only demo for small colleges or prototype use.
+ - For production, you'd add server-side storage, authentication, validation, and security.
+
+Customize:
+ - Change default sample data in `initSampleData()` if you want sample entries.
+ - Add fields like phone, address, semester, etc., in the JS objects and update the UI accordingly.
+
+Author: Generated for user
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>College Management — Mini App</title>
+  <style>
+    :root{--bg:#f7f7f8;--card:#fff;--accent:#2563eb}
+    *{box-sizing:border-box}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:var(--bg);margin:0;color:#111}
+    header{background:var(--card);padding:12px 16px;border-bottom:1px solid #e6e6e6;position:sticky;top:0;z-index:10}
+    .wrap{max-width:1100px;margin:18px auto;padding:0 16px}
+    .title{display:flex;align-items:center;gap:12px}
+    h1{font-size:18px;margin:0}
+    .top-actions{margin-left:auto;display:flex;gap:8px}
+    button{background:var(--accent);color:#fff;border:0;padding:8px 10px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.12)}
+    .layout{display:grid;grid-template-columns:280px 1fr;gap:18px;margin-top:16px}
+    nav{background:var(--card);border:1px solid #eaeaea;padding:12px;border-radius:10px}
+    nav button{display:block;width:100%;text-align:left;padding:10px;border-radius:8px;background:transparent;color:#111;border:0}
+    nav button.active{background:#eef4ff;color:var(--accent);font-weight:600}
+    main{min-height:400px}
+    .card{background:var(--card);border:1px solid #eaeaea;padding:12px;border-radius:10px}
+
+    /* forms & lists */
+    form{display:grid;gap:8px}
+    label{font-size:13px;color:#333}
+    input[type=text], input[type=email], select{padding:8px;border:1px solid #ddd;border-radius:8px}
+    .row{display:flex;gap:8px}
+    table{width:100%;border-collapse:collapse}
+    table th, table td{padding:8px;border-bottom:1px dashed #eee;text-align:left}
+    .muted{color:#666;font-size:13px}
+    .small{font-size:13px}
+
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .search{margin-bottom:8px}
+
+    footer{margin-top:18px;text-align:center;color:#888;font-size:13px}
+
+    @media (max-width:900px){.layout{grid-template-columns:1fr}.top-actions{display:none}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap title">
+      <img src="https://via.placeholder.com/40?text=CM" alt="logo" style="border-radius:8px">
+      <h1>College Management — Mini App</h1>
+      <div class="top-actions">
+        <button id="btnExport">Export JSON</button>
+        <button id="btnImport" class="ghost">Import</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <nav>
+      <button data-tab="dashboard" class="active">Dashboard</button>
+      <button data-tab="students">Students</button>
+      <button data-tab="courses">Courses</button>
+      <button data-tab="enroll">Enrollments</button>
+      <button data-tab="reports">Reports</button>
+      <button data-tab="backup">Backup/Restore</button>
+    </nav>
+
+    <main>
+      <!-- Dashboard -->
+      <section id="dashboard" class="card tab">
+        <h2>Welcome</h2>
+        <p class="muted">Quick overview and actions.</p>
+        <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+          <div class="card" style="flex:1;min-width:180px">
+            <strong id="statStudents">0</strong><div class="muted small">Students</div>
+          </div>
+          <div class="card" style="flex:1;min-width:180px">
+            <strong id="statCourses">0</strong><div class="muted small">Courses</div>
+          </div>
+          <div class="card" style="flex:1;min-width:180px">
+            <strong id="statEnroll">0</strong><div class="muted small">Total Enrollments</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px">
+          <button id="quickAddStudent">Add Sample Student</button>
+          <button id="quickAddCourse" class="ghost">Add Sample Course</button>
+        </div>
+      </section>
+
+      <!-- Students -->
+      <section id="students" class="card tab" style="display:none">
+        <h2>Students</h2>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1">
+            <div class="search"><input id="studentSearch" placeholder="Search by name or email" style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd"></div>
+          </div>
+          <div style="width:220px;text-align:right"><button id="btnAddStudent">New Student</button></div>
+        </div>
+
+        <div id="studentsList" style="margin-top:12px"></div>
+
+        <!-- student form modal area -->
+        <div id="studentForm" style="display:none;margin-top:12px" class="card">
+          <h3 id="studentFormTitle">Add Student</h3>
+          <form id="formStudent">
+            <input type="hidden" id="studentId">
+            <label>Name <input id="studentName" required></label>
+            <label>Email <input id="studentEmail" type="email" required></label>
+            <label>Year / Class <input id="studentYear"></label>
+            <div style="display:flex;gap:8px;margin-top:6px">
+              <button type="submit">Save</button>
+              <button type="button" id="cancelStudent" class="ghost">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Courses -->
+      <section id="courses" class="card tab" style="display:none">
+        <h2>Courses</h2>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1"><div class="search"><input id="courseSearch" placeholder="Search by course name" style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd"></div></div>
+          <div style="width:220px;text-align:right"><button id="btnAddCourse">New Course</button></div>
+        </div>
+        <div id="coursesList" style="margin-top:12px"></div>
+
+        <div id="courseForm" style="display:none;margin-top:12px" class="card">
+          <h3 id="courseFormTitle">Add Course</h3>
+          <form id="formCourse">
+            <input type="hidden" id="courseId">
+            <label>Course Name <input id="courseName" required></label>
+            <label>Code <input id="courseCode"></label>
+            <label>Credits <input id="courseCredits" type="text"></label>
+            <div style="display:flex;gap:8px;margin-top:6px">
+              <button type="submit">Save</button>
+              <button type="button" id="cancelCourse" class="ghost">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Enrollments -->
+      <section id="enroll" class="card tab" style="display:none">
+        <h2>Enrollments</h2>
+        <div class="row" style="margin-top:8px">
+          <div style="flex:1">
+            <select id="enrollStudent" style="width:48%;padding:8px;border-radius:8px;border:1px solid #ddd"></select>
+            <select id="enrollCourse" style="width:48%;padding:8px;border-radius:8px;border:1px solid #ddd;float:right"></select>
+          </div>
+          <div style="width:220px;text-align:right"><button id="btnEnroll">Enroll Student</button></div>
+        </div>
+        <div id="enrollmentsList" style="margin-top:12px"></div>
+      </section>
+
+      <!-- Reports -->
+      <section id="reports" class="card tab" style="display:none">
+        <h2>Reports</h2>
+        <div id="reportArea" style="margin-top:8px"></div>
+      </section>
+
+      <!-- Backup -->
+      <section id="backup" class="card tab" style="display:none">
+        <h2>Backup / Restore</h2>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="exportBtn">Download JSON</button>
+          <input type="file" id="fileInput" accept="application/json" style="margin-left:8px">
+        </div>
+        <p class="muted small" style="margin-top:8px">Use import to restore data from a JSON file exported earlier.</p>
+      </section>
+
+      <footer>Made for demo • Data stored locally in your browser</footer>
+    </main>
+  </div>
+
+  <script>
+    // Simple storage wrapper
+    const KEY = 'college_mgmt_v1';
+
+    function uid(prefix='id'){return prefix+'_'+Math.random().toString(36).slice(2,9)}
+
+    function loadData(){
+      const raw = localStorage.getItem(KEY);
+      if(!raw) return initSampleData();
+      try{ return JSON.parse(raw) }catch(e){ return initSampleData(); }
+    }
+    function saveData(state){ localStorage.setItem(KEY, JSON.stringify(state)); renderAll() }
+
+    function initSampleData(){
+      const state = {
+        students: [
+          {id:uid('stu'),name:'Aman Kumar',email:'aman@example.com',year:'2'},
+          {id:uid('stu'),name:'Priya Singh',email:'priya@example.com',year:'1'}
+        ],
+        courses: [
+          {id:uid('crs'),name:'Mathematics I',code:'MATH101',credits:3},
+          {id:uid('crs'),name:'Introduction to CS',code:'CS101',credits:4}
+        ],
+        enrollments: [
+          // {id, studentId, courseId, date}
+        ]
+      };
+      localStorage.setItem(KEY, JSON.stringify(state));
+      return state;
+    }
+
+    let state = loadData();
+
+    // --- UI helpers ---
+    const tabs = document.querySelectorAll('nav button');
+    tabs.forEach(t=>t.addEventListener('click',()=>switchTab(t.dataset.tab)));
+
+    function switchTab(name){
+      document.querySelectorAll('.tab').forEach(s=>s.style.display='none');
+      document.getElementById(name).style.display = 'block';
+      document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+      if(name==='students') renderStudents();
+      if(name==='courses') renderCourses();
+      if(name==='enroll') renderEnroll();
+      if(name==='reports') renderReports();
+      if(name==='dashboard') renderDashboard();
+    }
+
+    // --- Dashboard ---
+    function renderDashboard(){
+      document.getElementById('statStudents').innerText = state.students.length;
+      document.getElementById('statCourses').innerText = state.courses.length;
+      document.getElementById('statEnroll').innerText = state.enrollments.length;
+    }
+
+    // --- Students ---
+    document.getElementById('btnAddStudent').addEventListener('click', ()=>openStudentForm());
+    document.getElementById('cancelStudent').addEventListener('click', ()=>closeStudentForm());
+    document.getElementById('formStudent').addEventListener('submit', saveStudent);
+    document.getElementById('studentSearch').addEventListener('input', renderStudents);
+
+    function openStudentForm(student){
+      document.getElementById('studentForm').style.display='block';
+      document.getElementById('studentFormTitle').innerText = student? 'Edit Student' : 'Add Student';
+      document.getElementById('studentId').value = student? student.id : '';
+      document.getElementById('studentName').value = student? student.name : '';
+      document.getElementById('studentEmail').value = student? student.email : '';
+      document.getElementById('studentYear').value = student? student.year : '';
+      document.getElementById('studentName').focus();
+    }
+    function closeStudentForm(){ document.getElementById('studentForm').style.display='none' }
+
+    function saveStudent(e){
+      e.preventDefault();
+      const id = document.getElementById('studentId').value || uid('stu');
+      const student = {id, name:document.getElementById('studentName').value.trim(), email:document.getElementById('studentEmail').value.trim(), year:document.getElementById('studentYear').value.trim() };
+      const idx = state.students.findIndex(s=>s.id===id);
+      if(idx>=0) state.students[idx] = student; else state.students.push(student);
+      saveData(state);
+      closeStudentForm();
+      renderStudents();
+    }
+
+    function renderStudents(){
+      const q = document.getElementById('studentSearch').value.toLowerCase();
+      const list = state.students.filter(s=> s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q));
+      const el = document.getElementById('studentsList');
+      if(list.length===0) el.innerHTML = '<div class="muted">No students found</div>';
+      else{
+        let html = '<table><thead><tr><th>Name</th><th>Email</th><th>Year</th><th>Actions</th></tr></thead><tbody>';
+        for(const s of list){
+          html += `<tr><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.email)}</td><td>${escapeHtml(s.year||'—')}</td><td><button onclick="editStudent('${s.id}')">Edit</button> <button onclick="deleteStudent('${s.id}')" class=\"ghost\">Delete</button></td></tr>`;
+        }
+        html += '</tbody></table>';
+        el.innerHTML = html;
+      }
+    }
+
+    window.editStudent = function(id){ const s = state.students.find(x=>x.id===id); if(s) openStudentForm(s) }
+    window.deleteStudent = function(id){ if(!confirm('Delete this student?')) return; state.students = state.students.filter(s=>s.id!==id); // also remove enrollments
+      state.enrollments = state.enrollments.filter(en=>en.studentId!==id); saveData(state);
+    }
+
+    // --- Courses ---
+    document.getElementById('btnAddCourse').addEventListener('click', ()=>openCourseForm());
+    document.getElementById('cancelCourse').addEventListener('click', ()=>closeCourseForm());
+    document.getElementById('formCourse').addEventListener('submit', saveCourse);
+    document.getElementById('courseSearch').addEventListener('input', renderCourses);
+
+    function openCourseForm(course){
+      document.getElementById('courseForm').style.display='block';
+      document.getElementById('courseFormTitle').innerText = course? 'Edit Course' : 'Add Course';
+      document.getElementById('courseId').value = course? course.id : '';
+      document.getElementById('courseName').value = course? course.name : '';
+      document.getElementById('courseCode').value = course? course.code : '';
+      document.getElementById('courseCredits').value = course? course.credits : '';
+    }
+    function closeCourseForm(){ document.getElementById('courseForm').style.display='none' }
+
+    function saveCourse(e){
+      e.preventDefault();
+      const id = document.getElementById('courseId').value || uid('crs');
+      const course = {id, name:document.getElementById('courseName').value.trim(), code:document.getElementById('courseCode').value.trim(), credits:document.getElementById('courseCredits').value.trim() };
+      const idx = state.courses.findIndex(c=>c.id===id);
+      if(idx>=0) state.courses[idx] = course; else state.courses.push(course);
+      saveData(state);
+      closeCourseForm();
+      renderCourses();
+    }
+
+    function renderCourses(){
+      const q = document.getElementById('courseSearch').value.toLowerCase();
+      const list = state.courses.filter(c=> c.name.toLowerCase().includes(q) || (c.code||'').toLowerCase().includes(q));
+      const el = document.getElementById('coursesList');
+      if(list.length===0) el.innerHTML = '<div class="muted">No courses found</div>';
+      else{
+        let html = '<table><thead><tr><th>Course</th><th>Code</th><th>Credits</th><th>Actions</th></tr></thead><tbody>';
+        for(const c of list){
+          html += `<tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.code||'—')}</td><td>${escapeHtml(c.credits||'—')}</td><td><button onclick="editCourse('${c.id}')">Edit</button> <button onclick="deleteCourse('${c.id}')" class=\"ghost\">Delete</button></td></tr>`;
+        }
+        html += '</tbody></table>';
+        el.innerHTML = html;
+      }
+    }
+
+    window.editCourse = function(id){ const c = state.courses.find(x=>x.id===id); if(c) openCourseForm(c) }
+    window.deleteCourse = function(id){ if(!confirm('Delete this course?')) return; state.courses = state.courses.filter(c=>c.id!==id); state.enrollments = state.enrollments.filter(en=>en.courseId!==id); saveData(state); }
+
+    // --- Enrollments ---
+    function renderEnroll(){
+      const sSel = document.getElementById('enrollStudent');
+      const cSel = document.getElementById('enrollCourse');
+      sSel.innerHTML = state.students.map(s=>`<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.email)})</option>`).join('');
+      cSel.innerHTML = state.courses.map(c=>`<option value="${c.id}">${escapeHtml(c.name)} ${escapeHtml(c.code? '('+c.code+')':'')}</option>`).join('');
+      renderEnrollmentsList();
+    }
+
+    document.getElementById('btnEnroll').addEventListener('click', ()=>{
+      const studentId = document.getElementById('enrollStudent').value;
+      const courseId = document.getElementById('enrollCourse').value;
+      if(!studentId||!courseId){ alert('Select student & course'); return; }
+      const exists = state.enrollments.find(e=>e.studentId===studentId && e.courseId===courseId);
+      if(exists){ alert('Student already enrolled in this course'); return; }
+      state.enrollments.push({id:uid('enr'), studentId, courseId, date:new Date().toISOString().slice(0,10)});
+      saveData(state);
+    });
+
+    function renderEnrollmentsList(){
+      const el = document.getElementById('enrollmentsList');
+      if(state.enrollments.length===0) el.innerHTML = '<div class="muted">No enrollments yet</div>';
+      else{
+        let html = '<table><thead><tr><th>Student</th><th>Course</th><th>Date</th><th>Actions</th></tr></thead><tbody>';
+        for(const e of state.enrollments){
+          const s = state.students.find(x=>x.id===e.studentId) || {name:'—'};
+          const c = state.courses.find(x=>x.id===e.courseId) || {name:'—'};
+          html += `<tr><td>${escapeHtml(s.name)}</td><td>${escapeHtml(c.name)}</td><td>${escapeHtml(e.date)}</td><td><button onclick="removeEnroll('${e.id}')" class=\"ghost\">Remove</button></td></tr>`;
+        }
+        html += '</tbody></table>';
+        el.innerHTML = html;
+      }
+    }
+    window.removeEnroll = function(id){ if(!confirm('Remove this enrollment?')) return; state.enrollments = state.enrollments.filter(e=>e.id!==id); saveData(state); }
+
+    // --- Reports ---
+    function renderReports(){
+      const el = document.getElementById('reportArea');
+      const byCourse = {};
+      for(const e of state.enrollments){ byCourse[e.courseId] = (byCourse[e.courseId]||0)+1 }
+      let html = '<h3>Enrollments by Course</h3>';
+      if(state.courses.length===0) html += '<div class="muted">No courses</div>';
+      else{
+        html += '<ul>' + state.courses.map(c=>`<li><strong>${escapeHtml(c.name)}</strong> — ${byCourse[c.id]||0} students</li>`).join('') + '</ul>';
+      }
+      el.innerHTML = html;
+    }
+
+    // --- Backup / Export / Import ---
+    document.getElementById('btnExport').addEventListener('click', ()=>downloadJSON());
+    document.getElementById('exportBtn').addEventListener('click', ()=>downloadJSON());
+    document.getElementById('btnImport').addEventListener('click', ()=>document.getElementById('fileInput').click());
+    document.getElementById('fileInput').addEventListener('change', handleFile);
+
+    function downloadJSON(){
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'college_backup.json'; a.click(); URL.revokeObjectURL(url);
+    }
+    function handleFile(e){
+      const file = e.target.files[0]; if(!file) return; const reader = new FileReader();
+      reader.onload = ()=>{
+        try{ const data = JSON.parse(reader.result); if(confirm('Replace current data with imported data?')){ state = data; saveData(state); alert('Data imported'); }}catch(err){ alert('Invalid JSON file') }
+      };
+      reader.readAsText(file);
+    }
+
+    // Quick sample buttons
+    document.getElementById('quickAddStudent').addEventListener('click', ()=>{ state.students.push({id:uid('stu'),name:'New Student '+(state.students.length+1),email:'s'+(state.students.length+1)+'@example.com'}); saveData(state); });
+    document.getElementById('quickAddCourse').addEventListener('click', ()=>{ state.courses.push({id:uid('crs'),name:'New Course '+(state.courses.length+1),code:'C'+(state.courses.length+1)}); saveData(state); });
+
+    // utilities
+    function escapeHtml(s){ if(!s) return ''; return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+    // initial render
+    renderAll();
+    switchTab('dashboard');
+
+    function renderAll(){ renderDashboard(); renderStudents(); renderCourses(); renderEnrollmentsList(); renderReports(); }
+
+  </script>
+</body>
+</html>
